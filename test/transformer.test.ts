@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import rehypeKatex from "rehype-katex";
-import rehypeMathjax from "rehype-mathjax/svg";
 import rehypeTypst from "@myriaddreamin/rehype-typst";
 import { markMath, obsidianMathClasses } from "../src/obsidian-math";
 import { KATEX_CSS, Latex, katexStylesheet } from "../src/transformer";
@@ -33,7 +32,7 @@ describe("Latex", () => {
     // The renderer between the steps for Obsidian's maths elements.
     expect(plugins).toEqual([
       markMath,
-      [rehypeMathjax, { tex: { macros: {} } }],
+      [expect.any(Function), { tex: { formatError: expect.any(Function), macros: {} } }],
       obsidianMathClasses,
     ]);
   });

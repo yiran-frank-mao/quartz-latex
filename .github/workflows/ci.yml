@@ -39,7 +39,10 @@ jobs:
           const dist = 'dist/index.js';
           if (!fs.existsSync(dist)) process.exit(0);
           const pkg = JSON.parse(fs.readFileSync('package.json', 'utf-8'));
-          const peerDeps = Object.keys(pkg.peerDependencies || {});
+          const externalDeps = [
+            ...Object.keys(pkg.peerDependencies || {}),
+            ...['@jajaperson/rehype-mathjax', '@mathjax/src'].filter(d => pkg.dependencies?.[d]),
+          ];
           const builtins = new Set(['assert','buffer','child_process','cluster','console','constants','crypto','dgram','dns','domain','events','fs','http','http2','https','inspector','module','net','os','path','perf_hooks','process','punycode','querystring','readline','repl','stream','string_decoder','sys','timers','tls','trace_events','tty','url','util','v8','vm','wasi','worker_threads','zlib']);
           const shared = ['@quartz-community/','preact','@jackyzha0/quartz','vfile','unified'];
           const content = fs.readFileSync(dist, 'utf-8');
@@ -51,7 +54,7 @@ jobs:
             const bare = s.includes('/') && s.startsWith('@') ? s.split('/').slice(0,2).join('/') : s.split('/')[0];
             if (builtins.has(bare)) continue;
             if (shared.some(p => s.startsWith(p))) continue;
-            if (peerDeps.some(d => s === d || s.startsWith(d + '/'))) continue;
+            if (externalDeps.some(d => s === d || s.startsWith(d + '/'))) continue;
             unexpected.add(s);
           }
           if (unexpected.size > 0) {

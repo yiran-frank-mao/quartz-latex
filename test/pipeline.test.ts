@@ -85,6 +85,22 @@ describe("render engines", () => {
     expect(engineOf(all)).toEqual({ katex: 0, mathjax: 1, typst: 0 });
   });
 
+  it("keeps MathJax labels and equation numbers local to each page", async () => {
+    const ctx = createCtx();
+    const plugin = Latex({ renderEngine: "mathjax", mathJaxOptions: { tex: { tags: "ams" } } });
+    const processor = unified().use(plugin.htmlPlugins!(ctx));
+    const markdown = "$$\n\\begin{equation} x \\label{eq:test} \\end{equation}\n$$";
+    const renderPage = () =>
+      processor.run(markdownToHast(markdown, plugin.markdownPlugins!(ctx)), new VFile(markdown));
+
+    const pages = await Promise.all([renderPage(), renderPage()]);
+    expect(pages[0]).toEqual(pages[1]);
+    expect(elements(pages[0] as Root).some((el) => el.properties.id === "mjx-eqn:eq:test")).toBe(
+      true,
+    );
+    expect(await renderPage()).toEqual(pages[0]);
+  });
+
   it("renders with Typst when configured", async () => {
     const { all } = await render("$x$", { renderEngine: "typst" });
     expect(engineOf(all)).toEqual({ katex: 0, mathjax: 0, typst: 1 });

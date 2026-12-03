@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Element, Root } from "hast";
 import rehypeKatex from "rehype-katex";
-import rehypeMathjax from "rehype-mathjax/svg";
+import rehypeMathjax from "@jajaperson/rehype-mathjax/svg";
 import { VFile } from "vfile";
 import { markMath, obsidianMathClasses } from "../src/obsidian-math";
 
