@@ -1,6 +1,8 @@
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
-import rehypeMathjax from "rehype-mathjax/svg";
+import rehypeMathjax from "@jajaperson/rehype-mathjax/svg";
+import { mathjax } from "@mathjax/src/js/mathjax.js";
+import { TeX } from "@mathjax/src/js/input/tex.js";
 import rehypeTypst from "@myriaddreamin/rehype-typst";
 import type { QuartzTransformerPlugin } from "@quartz-community/types";
 import type { KatexOptions } from "katex";
@@ -83,6 +85,21 @@ const mathJaxMacros = (macros: MacroType): MacroType =>
     ]),
   );
 
+const mathJaxPerPage: typeof rehypeMathjax = (options) => (tree, file) => {
+  // The rehype plugin creates its TeX parser at setup. Start fresh for each page so
+  // equation labels and numbering stay local when Quartz reuses the processor.
+  const previousHandlers = new Set(mathjax.handlers);
+  try {
+    return rehypeMathjax(options)(tree, file);
+  } finally {
+    // The plugin registers an HTML handler and creates its document synchronously.
+    // The document retains the handler's adaptor during asynchronous rendering.
+    for (const handler of [...mathjax.handlers]) {
+      if (!previousHandlers.has(handler)) mathjax.handlers.unregister(handler.item);
+    }
+  }
+};
+
 export const Latex: QuartzTransformerPlugin<Partial<LatexOptions>> = (opts) => {
   const engine = opts?.renderEngine ?? "katex";
   const macros = opts?.customMacros ?? {};
@@ -100,10 +117,12 @@ export const Latex: QuartzTransformerPlugin<Partial<LatexOptions>> = (opts) => {
       case "mathjax": {
         return [
           [
-            rehypeMathjax,
+            mathJaxPerPage,
             {
               ...(opts?.mathJaxOptions ?? {}),
               tex: {
+                // Keep MathJax's SVG error output and allow callers to override it.
+                formatError: TeX.OPTIONS.formatError,
                 ...(opts?.mathJaxOptions?.tex ?? {}),
                 macros: mathJaxMacros(macros),
               },
