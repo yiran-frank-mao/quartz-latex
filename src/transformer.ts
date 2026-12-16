@@ -1,16 +1,9 @@
 import remarkMath from "remark-math";
-import rehypeKatex from "rehype-katex";
-import rehypeMathjax, {
-  type Options as RehypeMathjaxOptions,
-} from "@jajaperson/rehype-mathjax/svg";
-import { mathjax } from "@mathjax/src/js/mathjax.js";
-import type { MathJaxConfig } from "@mathjax/src/js/components/loader.js";
-import { insert } from "@mathjax/src/js/util/Options.js";
-import { TeX } from "@mathjax/src/js/input/tex.js";
-import rehypeTypst from "@myriaddreamin/rehype-typst";
 import type { QuartzTransformerPlugin } from "@quartz-community/types";
 import type { KatexOptions } from "katex";
 import { Fragment, h } from "preact";
+import { katexEngine, mathjaxEngine, typstEngine } from "./engines";
+import type { MathjaxOptions } from "./mathjax";
 import { markMath, obsidianMathClasses } from "./obsidian-math";
 
 export const KATEX_CSS = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css";
@@ -48,19 +41,6 @@ export const applyKatexStylesheet = `(() => {
   document.head.appendChild(link);
 })();`;
 
-interface MathjaxTexOptions {
-  formatError?: NonNullable<RehypeMathjaxOptions["tex"]>["formatError"];
-  packages?: string[] | { "[+]"?: string[]; "[-]"?: string[] };
-  macros?: Record<string, string | unknown[]>;
-  [key: string]: unknown;
-}
-
-interface MathjaxOptions {
-  loader?: MathJaxConfig["loader"];
-  tex?: MathjaxTexOptions;
-  [key: string]: unknown;
-}
-
 interface TypstOptions {
   [key: string]: unknown;
 }
@@ -92,49 +72,6 @@ const mathJaxMacros = (macros: MacroType): MacroType =>
     ]),
   );
 
-async function prepareMathJax({ loader, tex, ...options }: MathjaxOptions) {
-  const { packages, ...texOptions } = tex ?? {};
-
-  // The source entry point shares the TeX and SVG registries used by rehype.
-  // Load components without starting a global typesetting document.
-  const { default: MathJax } = await import("@mathjax/src/source");
-  const { combineConfig } = await import("@mathjax/src/js/components/global.js");
-  const { load = [], ...config } = loader ?? {};
-  combineConfig(MathJax.config.loader, config);
-  MathJax.config.startup.output = "svg";
-  await MathJax.loader.load("input/tex", "output/svg");
-  await MathJax.loader.load(...load);
-
-  // rehype replaces its package list, so apply [+] and [-] to MathJax's
-  // standard TeX packages before handing it the options for each page.
-  if (packages && !Array.isArray(packages)) {
-    const defaults = { packages: MathJax.config.tex.packages as string[] };
-    insert(defaults, { packages });
-    return { ...options, tex: { ...texOptions, ...defaults } };
-  }
-  return { ...options, tex: packages ? { ...texOptions, packages } : texOptions };
-}
-
-const mathJaxPerPage = (options: MathjaxOptions) => {
-  let ready: ReturnType<typeof prepareMathJax>;
-  const transform: ReturnType<typeof rehypeMathjax> = async (tree, file) => {
-    const prepared = await (ready ??= prepareMathJax(options));
-    // The rehype plugin creates its TeX parser at setup. Start fresh for each page so
-    // equation labels and numbering stay local when Quartz reuses the processor.
-    const previousHandlers = new Set(mathjax.handlers);
-    try {
-      return rehypeMathjax(prepared)(tree, file);
-    } finally {
-      // The plugin registers an HTML handler and creates its document synchronously.
-      // The document retains the handler's adaptor during asynchronous rendering.
-      for (const handler of [...mathjax.handlers]) {
-        if (!previousHandlers.has(handler)) mathjax.handlers.unregister(handler.item);
-      }
-    }
-  };
-  return transform;
-};
-
 export const Latex: QuartzTransformerPlugin<Partial<LatexOptions>> = (opts) => {
   const engine = opts?.renderEngine ?? "katex";
   const macros = opts?.customMacros ?? {};
@@ -143,21 +80,19 @@ export const Latex: QuartzTransformerPlugin<Partial<LatexOptions>> = (opts) => {
   > => {
     switch (engine) {
       case "katex": {
-        return [[rehypeKatex, { output: "html", macros, ...(opts?.katexOptions ?? {}) }]];
+        return [[katexEngine, { output: "html", macros, ...(opts?.katexOptions ?? {}) }]];
       }
       case "typst": {
-        return [[rehypeTypst, opts?.typstOptions ?? {}]];
+        return [[typstEngine, opts?.typstOptions ?? {}]];
       }
       default:
       case "mathjax": {
         return [
           [
-            mathJaxPerPage,
+            mathjaxEngine,
             {
               ...(opts?.mathJaxOptions ?? {}),
               tex: {
-                // Keep MathJax's SVG error output and allow callers to override it.
-                formatError: TeX.OPTIONS.formatError,
                 ...(opts?.mathJaxOptions?.tex ?? {}),
                 macros: { ...opts?.mathJaxOptions?.tex?.macros, ...mathJaxMacros(macros) },
               },

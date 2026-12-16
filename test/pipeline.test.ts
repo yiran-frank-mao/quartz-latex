@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Element, Root } from "hast";
-import { unified } from "unified";
+import { unified, type PluggableList } from "unified";
 import { VFile } from "vfile";
+import { lazyEngine } from "../src/engines";
 import { Latex, type LatexOptions } from "../src/transformer";
 import { classes, createCtx, elements, markdownToHast } from "./helpers";
 
@@ -224,5 +225,37 @@ describe("render engines", () => {
     ]);
     expect(glyphs(elements(x!))).toEqual(["path"]);
     expect(mathJaxErrors(elements(y!))).toEqual(["Undefined control sequence \\cancel"]);
+  });
+});
+
+describe("loading the render engine", () => {
+  it("imports it on the first page with maths, and only once", async () => {
+    let loads = 0;
+    const engine = lazyEngine(async () => {
+      loads++;
+      return {
+        default: () => (tree: Root) => {
+          tree.children.push({ type: "text", value: "rendered" });
+        },
+      };
+    });
+    const ctx = createCtx();
+    const plugin = Latex();
+    const [mark, , classesStep] = plugin.htmlPlugins!(ctx);
+    const processor = unified().use([mark!, [engine, {}], classesStep!] as PluggableList);
+    const run = async (markdown: string) =>
+      (await processor.run(
+        markdownToHast(markdown, plugin.markdownPlugins!(ctx)),
+        new VFile(markdown),
+      )) as Root;
+    const rendered = (tree: Root) =>
+      tree.children.some((c) => c.type === "text" && c.value === "rendered");
+
+    expect(rendered(await run("no maths here"))).toBe(false);
+    expect(loads).toBe(0);
+    expect(rendered(await run("a $x$ b"))).toBe(true);
+    expect(rendered(await run("c $y$ d"))).toBe(true);
+    expect(rendered(await run("no maths again"))).toBe(false);
+    expect(loads).toBe(1);
   });
 });

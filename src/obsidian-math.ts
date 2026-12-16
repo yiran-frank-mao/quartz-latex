@@ -55,6 +55,11 @@ const walk = (
   }
 };
 
+const treesWithMath = new WeakSet<Root>();
+
+/** Whether `markMath` found a formula in this tree (the render engines skip pages without). */
+export const containsMath = (tree: Root) => treesWithMath.has(tree);
+
 /** Before rendering: each formula in a marker. */
 export const markMath = () => (tree: Root) => {
   walk(tree, (el, parent, i) => {
@@ -65,6 +70,7 @@ export const markMath = () => (tree: Root) => {
     const kind = mathKind(el);
     if (!kind) return;
     parent.children[i] = marker(kind, el);
+    treesWithMath.add(tree);
   });
 };
 

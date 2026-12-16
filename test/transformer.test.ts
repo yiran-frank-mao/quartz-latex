@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import rehypeKatex from "rehype-katex";
-import rehypeTypst from "@myriaddreamin/rehype-typst";
+import { katexEngine, mathjaxEngine, typstEngine } from "../src/engines";
 import { markMath, obsidianMathClasses } from "../src/obsidian-math";
 import { KATEX_CSS, Latex, katexStylesheet } from "../src/transformer";
 import { createCtx } from "./helpers";
@@ -20,7 +19,7 @@ describe("Latex", () => {
     // The renderer between the steps for Obsidian's maths elements.
     expect(plugins).toEqual([
       markMath,
-      [rehypeKatex, { output: "html", macros: {} }],
+      [katexEngine, { output: "html", macros: {} }],
       obsidianMathClasses,
     ]);
   });
@@ -32,14 +31,14 @@ describe("Latex", () => {
     // The renderer between the steps for Obsidian's maths elements.
     expect(plugins).toEqual([
       markMath,
-      [expect.any(Function), { tex: { formatError: expect.any(Function), macros: {} } }],
+      [mathjaxEngine, { tex: { macros: {} } }],
       obsidianMathClasses,
     ]);
   });
 
   it("uses typst when configured", () => {
     const plugins = Latex({ renderEngine: "typst" }).htmlPlugins?.(createCtx()) ?? [];
-    expect(plugins).toEqual([markMath, [rehypeTypst, {}], obsidianMathClasses]);
+    expect(plugins).toEqual([markMath, [typstEngine, {}], obsidianMathClasses]);
   });
 
   it("provides katex external resources", () => {
