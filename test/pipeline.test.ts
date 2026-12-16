@@ -85,6 +85,26 @@ describe("render engines", () => {
     expect(engineOf(all)).toEqual({ katex: 0, mathjax: 1, typst: 0 });
   });
 
+  it("loads dsfont through MathJax and keeps macros with additive packages", async () => {
+    const { all, file } = await render("$\\mathds{1} + \\RR + \\NN$", {
+      renderEngine: "mathjax",
+      customMacros: { "\\RR": "\\mathbb{R}" },
+      mathJaxOptions: {
+        loader: { load: ["[tex]/dsfont"] },
+        tex: { packages: { "[+]": ["dsfont"] }, macros: { NN: "\\mathbb{N}" } },
+      },
+    });
+    expect(file.messages).toEqual([]);
+    const ids = all.filter((el) => el.tagName === "path").map((el) => el.properties.id);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/-MD-DR-1D7D9$/),
+        expect.stringMatching(/-211D$/),
+        expect.stringMatching(/-2115$/),
+      ]),
+    );
+  });
+
   it("keeps MathJax labels and equation numbers local to each page", async () => {
     const ctx = createCtx();
     const plugin = Latex({ renderEngine: "mathjax", mathJaxOptions: { tex: { tags: "ams" } } });
